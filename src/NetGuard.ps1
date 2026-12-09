@@ -4,6 +4,7 @@
 .EXAMPLE
     .\src\NetGuard.ps1 -Mode audit
     .\src\NetGuard.ps1 -Mode connections
+    .\src\NetGuard.ps1 -Mode listeners
     .\src\NetGuard.ps1 -Mode wifi
     .\src\NetGuard.ps1 -Mode dns
     .\src\NetGuard.ps1 -Mode export
@@ -11,7 +12,7 @@
 
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("audit", "connections", "wifi", "dns", "export")]
+    [ValidateSet("audit", "connections", "listeners", "wifi", "dns", "export")]
     [string]$Mode = "audit"
 )
 
@@ -54,6 +55,15 @@ function Get-NetworkAudit {
     return $results | Sort-Object @{E={
         switch ($_.Risk) { "HIGH" { 1 } "MEDIUM" { 2 } default { 3 } }
     }}, Process
+}
+
+function Get-ListeningPorts {
+    $procs = @{}
+    Get-Process | ForEach-Object { $procs[$_.Id] = $_.ProcessName }
+
+    Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+        Sort-Object LocalPort |
+        Select-Object LocalAddress, LocalPort, @{N="PID";E={$_.OwningProcess}}, @{N="Process";E={$procs[[int]$_.OwningProcess]}}
 }
 
 function Get-WifiSecurity {
@@ -119,6 +129,9 @@ function Get-DnsAudit {
 switch ($Mode) {
     "connections" {
         Get-NetworkAudit | Format-Table Risk, Process, PID, RemoteAddress, Signature -AutoSize
+    }
+    "listeners" {
+        Get-ListeningPorts | Format-Table LocalAddress, LocalPort, PID, Process -AutoSize
     }
     "wifi" {
         Get-WifiSecurity | Format-List
